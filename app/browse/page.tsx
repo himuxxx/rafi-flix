@@ -1,46 +1,69 @@
 // language: TypeScript, file: app/browse/page.tsx
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { verifySession } from "@/lib/session";
-import { nfFetch, getNfCookie } from "@/lib/nf";
-import catalog from "@/data/catalog.json";
+import { getGlobalCookie, fetchNetflixBrowse } from "@/lib/nf";
+import { parseCatalog, parseProfiles, CatalogItem } from "@/lib/nf-catalog";
+import catalogFallback from "@/data/catalog.json";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import Row from "@/components/Row";
 
 export const dynamic = "force-dynamic";
 
+function Setup() {
+  return (
+    <main className="min-h-screen flex items-center justify-center px-6">
+      <div className="max-w-md w-full text-center space-y-4">
+        <h1 className="text-5xl font-black text-nf-red">RAFI-FLIX</h1>
+        <p className="text-neutral-300">
+          kono cookie set nei. Telegram bot ke <code className="bg-neutral-800 px-2 py-0.5 rounded">/setcookie</code> pathao।
+        </p>
+      </div>
+    </main>
+  );
+}
+
 export default async function BrowsePage() {
-  const token = cookies().get("rafi_session")?.value;
-  const session = token ? await verifySession(token) : null;
-  if (!session) redirect("/login");
+  const cookie = await getGlobalCookie();
+  if (!cookie) return <Setup />;
 
-  const nfCookie = await getNfCookie(session.tgId);
-  if (!nfCookie) redirect("/login");
+  let items: CatalogItem[] = [];
+  let profiles: string[] = [];
 
-  let profileName = "Guest";
   try {
-    const r = await nfFetch(session.tgId, "/account/membership");
-    if (r.ok) {
-      const html = await r.text();
-      const m = html.match(/profileName["']?\s*[:=]\s*["']([^"']+)/i);
-      if (m) profileName = m[1];
-    }
+    const { html } = await fetchNetflixBrowse(null);
+    items = parseCatalog(html);
+    profiles = parseProfiles(html);
   } catch {}
 
-  const featured = catalog[0];
-  const rows = [
-    { title: "Trending Now", items: catalog.slice(0, 8) },
-    { title: "Sci-Fi & Fantasy", items: catalog.filter((c) => c.genres.includes("Sci-Fi") || c.genres.includes("Fantasy")) },
-    { title: "Crime & Thriller", items: catalog.filter((c) => c.genres.includes("Crime") || c.genres.includes("Thriller")) },
-  ];
+  let usedFallback = false;
+  if (items.length === 0) {
+    usedFallback = true;
+    items = catalogFallback.map((c) => ({ ...c, genres: c.genres }));
+  }
+
+  const profileName = profiles[0] ?? "Profile";
+  const featured = items[0];
+
+  const rows: { title: string; items: CatalogItem[] }[] = [];
+  for (let i = 0; i < items.length; i += 12) {
+    rows.push({
+      title: i === 0 ? "Netflix — Top Picks" : `More — ${i / 12 + 1}`,
+      items: items.slice(i, i + 12),
+    });
+  }
 
   return (
     <div className="min-h-screen bg-nf-black">
       <Navbar profile={profileName} />
-      <Hero item={featured} />
+      {usedFallback && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-yellow-900/90 text-yellow-100 text-xs px-4 py-2 rounded">
+          NF scrape empty — demo catalog dekhacche. cookie/profile check koro।
+        </div>
+      )}
+      {featured && <Hero item={featured} />}
       <div className="relative -mt-32 z-10 space-y-8 pb-16">
-        {rows.map((r) => <Row key={r.title} title={r.title} items={r.items} />)}
+        {rows.map((r) => (
+          <Row key={r.title} title={r.title} items={r.items} />
+        ))}
       </div>
     </div>
   );
