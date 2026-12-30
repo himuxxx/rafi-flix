@@ -1,19 +1,14 @@
 // language: TypeScript, file: app/api/netflix/health/route.ts
-import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
-import { nfFetch, getNfCookie } from "@/lib/nf";
+import { NextResponse } from "next/server";
+import { getGlobalCookie, nfFetch } from "@/lib/nf";
 
 export const runtime = "nodejs";
 
-export async function GET(req: NextRequest) {
-  const session = await getSession(req);
-  if (!session) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
-
-  const cookie = await getNfCookie(session.tgId);
+export async function GET() {
+  const cookie = await getGlobalCookie();
   if (!cookie) return NextResponse.json({ ok: false, error: "no_cookie" }, { status: 404 });
-
   try {
-    const r = await nfFetch(session.tgId, "/account/membership");
+    const r = await nfFetch(null, "/account/membership");
     return NextResponse.json({
       ok: r.status === 200,
       upstream_status: r.status,
