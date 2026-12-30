@@ -1,11 +1,19 @@
 // language: TypeScript, file: app/api/auth/telegram/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
-import { signSession } from "@/lib/session";
+import { signSession, verifySession } from "@/lib/session";
 
 export const runtime = "nodejs";
 
+const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
+
 export async function GET(req: NextRequest) {
+  const existing = req.cookies.get("rafi_session")?.value;
+  if (existing) {
+    const s = await verifySession(existing);
+    if (s) return NextResponse.redirect(new URL("/browse", req.url));
+  }
+
   const token = req.nextUrl.searchParams.get("t");
   if (!token) return NextResponse.json({ error: "missing_token" }, { status: 400 });
 
@@ -19,7 +27,7 @@ export async function GET(req: NextRequest) {
 
   const session = await signSession({
     tgId,
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL,
   });
 
   const res = NextResponse.redirect(new URL("/browse", req.url));
@@ -28,7 +36,7 @@ export async function GET(req: NextRequest) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_TTL,
   });
   return res;
 }
