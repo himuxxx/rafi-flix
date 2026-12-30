@@ -34,35 +34,68 @@ export function parseProfiles(html: string): string[] {
   return Array.from(names);
 }
 
+function extractImg(slice: string, key: string): string {
+  const reStr = new RegExp(`"${key}"\\s*:\\s*"(https?:\\\\?\\/\\\\?\\/[^"]+)"`);
+  const a = slice.match(reStr);
+  if (a) return normImg(a[1]);
+
+  const reArr = new RegExp(
+    `"${key}"\\s*:\\s*\\[[^\\]]*?"url"\\s*:\\s*"(https?:\\\\?\\/\\\\?\\/[^"]+)"`
+  );
+  const b = slice.match(reArr);
+  if (b) return normImg(b[1]);
+
+  return "";
+}
+
 export function parseCatalog(html: string): CatalogItem[] {
   const out = new Map<string, CatalogItem>();
-  const re = /"videoId"\s*:\s*(\d+)/g;
-  let m: RegExpExecArray | null;
+  const matches = Array.from(html.matchAll(/"videoId"\s*:\s*(\d+)/g));
 
-  while ((m = re.exec(html))) {
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
     const id = m[1];
     if (out.has(id)) continue;
 
-    const start = Math.max(0, m.index - 3000);
-    const end = Math.min(html.length, m.index + 3000);
-    const win = html.slice(start, end);
+    const idx = m.index ?? 0;
+    const nextIdx = i + 1 < matches.length ? matches[i + 1].index ?? html.length : html.length;
+    const forward = html.slice(idx, Math.min(nextIdx, idx + 5000));
+    const backward = html.slice(Math.max(0, idx - 800), idx);
 
-    const titleM = win.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    const titleM =
+      forward.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/) ??
+      backward.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/);
     if (!titleM) continue;
-    const title = decodeEscapes(titleM[1]).trim();
-    if (!title) continue;
 
-    const synM = win.match(/"synopsis"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    const title = decodeEscapes(titleM[1]).trim();
+    if (!title || title.length > 140) continue;
+    if (/^(home|tv shows|movies|my list|new & popular|play something)$/i.test(title)) continue;
+
+    const synM =
+      forward.match(/"synopsis"\s*:\s*"((?:\\.|[^"\\])*)"/) ??
+      backward.match(/"synopsis"\s*:\s*"((?:\\.|[^"\\])*)"/);
     const synopsis = synM ? decodeEscapes(synM[1]) : "";
 
-    const imgs = Array.from(
-      win.matchAll(/https?:\\?\/\\?\/[^"\s]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"\s]*)?/g)
-    ).map((x) => normImg(x[0]));
-    const uniq = Array.from(new Set(imgs));
-    const poster = uniq[0] ?? "";
-    const banner = uniq[1] ?? poster;
+    const boxart =
+      extractImg(forward, "boxart") ||
+      extractImg(backward, "boxart") ||
+      extractImg(forward, "artwork") ||
+      (forward.match(/https?:\\?\/\\?\/[^"\s]+?AAAAB[^"\s]*/) ?? [""])[0];
+    const storyart =
+      extractImg(forward, "storyart") ||
+      extractImg(backward, "storyart") ||
+      boxart;
 
-    out.set(id, { id, title, genres: [], poster, banner, synopsis });
+    if (!boxart) continue;
+
+    out.set(id, {
+      id,
+      title,
+      genres: [],
+      poster: normImg(boxart),
+      banner: normImg(storyart),
+      synopsis,
+    });
     if (out.size >= 40) break;
   }
 
