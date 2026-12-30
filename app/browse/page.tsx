@@ -10,11 +10,12 @@ export const dynamic = "force-dynamic";
 
 function Setup() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-6">
+    <main className="min-h-screen flex items-center justify-center px-6 bg-nf-black">
       <div className="max-w-md w-full text-center space-y-4">
         <h1 className="text-5xl font-black text-nf-red">RAFI-FLIX</h1>
         <p className="text-neutral-300">
-          kono cookie set nei. Telegram bot ke <code className="bg-neutral-800 px-2 py-0.5 rounded">/setcookie</code> pathao।
+          kono cookie set nei. Telegram bot ke{" "}
+          <code className="bg-neutral-800 px-2 py-0.5 rounded">/setcookie</code> pathao।
         </p>
       </div>
     </main>
@@ -37,7 +38,16 @@ export default async function BrowsePage() {
   let usedFallback = false;
   if (items.length === 0) {
     usedFallback = true;
-    items = catalogFallback.map((c) => ({ ...c, genres: c.genres }));
+    items = catalogFallback.map((c) => ({
+      id: c.id,
+      title: c.title,
+      year: c.year,
+      rating: c.rating,
+      genres: c.genres,
+      poster: c.poster,
+      banner: c.banner,
+      synopsis: c.synopsis,
+    }));
   }
 
   const profileName = profiles[0] ?? "Profile";
@@ -46,7 +56,7 @@ export default async function BrowsePage() {
   const rows: { title: string; items: CatalogItem[] }[] = [];
   for (let i = 0; i < items.length; i += 12) {
     rows.push({
-      title: i === 0 ? "Netflix — Top Picks" : `More — ${i / 12 + 1}`,
+      title: i === 0 ? "Top Picks" : `More to Watch — ${i / 12 + 1}`,
       items: items.slice(i, i + 12),
     });
   }
@@ -54,13 +64,16 @@ export default async function BrowsePage() {
   return (
     <div className="min-h-screen bg-nf-black">
       <Navbar profile={profileName} />
+
       {usedFallback && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-yellow-900/90 text-yellow-100 text-xs px-4 py-2 rounded">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-yellow-900/95 text-yellow-100 text-xs px-4 py-2 rounded shadow">
           NF scrape empty — demo catalog dekhacche. cookie/profile check koro।
         </div>
       )}
+
       {featured && <Hero item={featured} />}
-      <div className="relative -mt-32 z-10 space-y-8 pb-16">
+
+      <div className="relative z-10 -mt-16 md:-mt-20 space-y-4 pb-20">
         {rows.map((r) => (
           <Row key={r.title} title={r.title} items={r.items} />
         ))}
