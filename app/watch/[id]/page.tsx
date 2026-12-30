@@ -1,14 +1,13 @@
 // language: TypeScript, file: app/watch/[id]/page.tsx
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import catalog from "@/data/catalog.json";
-import { getSession } from "@/lib/session";
-import { headers } from "next/headers";
+import { verifySession } from "@/lib/session";
 
 export default async function WatchPage({ params }: { params: { id: string } }) {
-  const h = await headers();
-  const cookie = h.get("cookie") ?? "";
-  const s = await getSession(new Request("http://x", { headers: { cookie } }));
-  if (!s) redirect("/login");
+  const token = cookies().get("rafi_session")?.value;
+  const session = token ? await verifySession(token) : null;
+  if (!session) redirect("/login");
 
   const item = catalog.find((c) => c.id === params.id);
   if (!item) notFound();
