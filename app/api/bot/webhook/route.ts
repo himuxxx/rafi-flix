@@ -9,6 +9,8 @@ const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
 const WEBHOOK_SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET ?? "").trim();
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
 
+const LOGIN_TTL = 60 * 60 * 24; // 24 hours
+
 async function send(chatId: number, text: string) {
   if (!BOT_TOKEN) return;
   await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
@@ -97,10 +99,10 @@ async function getDocumentText(fileId: string): Promise<string | null> {
 async function issueLoginLink(chatId: number, tgId: number, cookie: string, note = "") {
   await redis.set(`nf:${tgId}`, cookie);
   const token = randomBytes(24).toString("base64url");
-  await redis.set(`login:${token}`, String(tgId), { ex: 300 });
+  await redis.set(`login:${token}`, String(tgId), { ex: LOGIN_TTL });
   const url = `${SITE}/api/auth/telegram?t=${token}`;
   const parts = cookie.split(";").length;
-  await send(chatId, `cookie saved (${parts} parts)${note}.\nOpen within 5 min:\n${url}`);
+  await send(chatId, `cookie saved (${parts} parts)${note}.\nOpen within 24 hours:\n${url}`);
 }
 
 export async function POST(req: NextRequest) {
@@ -165,12 +167,12 @@ export async function POST(req: NextRequest) {
     await send(
       chatId,
       "<b>RAFI-FLIX</b>\n\n" +
-        "Cookie dite 3 bhabe paro:\n" +
+        "Cookie dite 4 bhabe paro:\n" +
         "1) <code>/setcookie NetflixId=...; SecureNetflixId=...</code>\n" +
         "2) <code>/setcookie</code> + netscape table paste\n" +
         "3) shudhu dump paste koro (prefix chara o auto dhore nibe)\n" +
         "4) <code>/setcookie</code> pathiye .txt file pathao\n\n" +
-        "Bot one-time login link dibe (5 min TTL)।\n\n" +
+        "Bot one-time login link dibe (24 hours TTL)।\n\n" +
         "<code>/status</code> — cookie check\n" +
         "<code>/clearcookie</code> — remove"
     );
