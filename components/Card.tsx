@@ -1,10 +1,6 @@
 // language: TypeScript, file: components/Card.tsx
 import Link from "next/link";
-
-interface Item {
-  id: string; title: string; year?: number; rating?: number;
-  genres: string[]; poster: string; banner: string; synopsis: string;
-}
+import type { CatalogItem } from "@/lib/nf-catalog";
 
 function imgSrc(p: string): string {
   if (!p) return "";
@@ -12,7 +8,7 @@ function imgSrc(p: string): string {
   return `https://image.tmdb.org/t/p/w500${p}`;
 }
 
-export default function Card({ item }: { item: Item }) {
+export default function Card({ item }: { item: CatalogItem }) {
   return (
     <Link
       href={`/title/${item.id}`}
