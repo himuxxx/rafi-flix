@@ -1,15 +1,13 @@
 // language: TypeScript, file: app/api/bot/webhook/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
-import { randomBytes } from "crypto";
+import { setGlobalCookie, getGlobalCookie } from "@/lib/nf";
 
 export const runtime = "nodejs";
 
 const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
 const WEBHOOK_SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET ?? "").trim();
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
-
-const LOGIN_TTL = 60 * 60 * 24; // 24 hours
 
 async function send(chatId: number, text: string) {
   if (!BOT_TOKEN) return;
@@ -26,17 +24,10 @@ async function send(chatId: number, text: string) {
 }
 
 function tryDecode(v: string): string {
-  try {
-    return decodeURIComponent(v);
-  } catch {
-    return v;
-  }
+  try { return decodeURIComponent(v); } catch { return v; }
 }
 
-interface ParsedCookie {
-  cookie: string;
-  netflixIdCount: number;
-}
+interface ParsedCookie { cookie: string; netflixIdCount: number; }
 
 function extractCookies(input: string): ParsedCookie | null {
   const lines = input.split(/\r?\n/);
@@ -45,7 +36,6 @@ function extractCookies(input: string): ParsedCookie | null {
   const KNOWN = /^(NetflixId|SecureNetflixId|gsid|nfvdid)$/;
 
   for (const line of lines) {
-    // netscape cookie table: domain \t flag \t path \t secure \t exp \t name \t value
     if (line.includes("\t")) {
       const f = line.split("\t");
       if (f.length >= 7) {
@@ -60,7 +50,6 @@ function extractCookies(input: string): ParsedCookie | null {
       }
     }
 
-    // header format: NetflixId=...; SecureNetflixId=...
     const re = /(?:^|[;\s])(NetflixId|SecureNetflixId|gsid|nfvdid)=([^;\n]+)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(line))) {
@@ -73,11 +62,10 @@ function extractCookies(input: string): ParsedCookie | null {
 
   if (!pick.has("NetflixId")) return null;
 
-  const cookie = Array.from(pick.entries())
-    .map(([k, v]) => `${k}=${v}`)
-    .join("; ");
-
-  return { cookie, netflixIdCount: nfIds.size };
+  return {
+    cookie: Array.from(pick.entries()).map(([k, v]) => `${k}=${v}`).join("; "),
+    netflixIdCount: nfIds.size,
+  };
 }
 
 async function getDocumentText(fileId: string): Promise<string | null> {
@@ -96,13 +84,17 @@ async function getDocumentText(fileId: string): Promise<string | null> {
   }
 }
 
-async function issueLoginLink(chatId: number, tgId: number, cookie: string, note = "") {
+async function saveAndReply(chatId: number, tgId: number, cookie: string, note = "") {
   await redis.set(`nf:${tgId}`, cookie);
-  const token = randomBytes(24).toString("base64url");
-  await redis.set(`login:${token}`, String(tgId), { ex: LOGIN_TTL });
-  const url = `${SITE}/api/auth/telegram?t=${token}`;
+  await setGlobalCookie(cookie);
+
   const parts = cookie.split(";").length;
-  await send(chatId, `cookie saved (${parts} parts)${note}.\nOpen within 24 hours:\n${url}`);
+  await send(
+    chatId,
+    `cookie saved (${parts} parts)${note}.\n` +
+      `<b>Site live:</b> ${SITE}/browse\n` +
+      `Sob browser theke direct khulbe — kono link lagbe na.`
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -120,7 +112,6 @@ export async function POST(req: NextRequest) {
   const chatId: number = msg.chat.id;
   const tgId: number = msg.from?.id ?? msg.chat.id;
 
-  // ── document (.txt / .log / text mime) ──────────────────────────
   if (msg.document) {
     const doc = msg.document;
     const name = (doc.file_name ?? "").toLowerCase();
@@ -152,11 +143,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    const note =
-      parsed.netflixIdCount > 1
-        ? ` — ${parsed.netflixIdCount} NetflixId found, last used`
-        : "";
-    await issueLoginLink(chatId, tgId, parsed.cookie, note);
+    const note = parsed.netflixIdCount > 1 ? ` — ${parsed.netflixIdCount} NetflixId found, last used` : "";
+    await saveAndReply(chatId, tgId, parsed.cookie, note);
     return NextResponse.json({ ok: true });
   }
 
@@ -167,12 +155,12 @@ export async function POST(req: NextRequest) {
     await send(
       chatId,
       "<b>RAFI-FLIX</b>\n\n" +
-        "Cookie dite 4 bhabe paro:\n" +
+        "Cookie dite 3 bhabe paro:\n" +
         "1) <code>/setcookie NetflixId=...; SecureNetflixId=...</code>\n" +
         "2) <code>/setcookie</code> + netscape table paste\n" +
-        "3) shudhu dump paste koro (prefix chara o auto dhore nibe)\n" +
+        "3) shudhu dump paste koro (auto detect)\n" +
         "4) <code>/setcookie</code> pathiye .txt file pathao\n\n" +
-        "Bot one-time login link dibe (24 hours TTL)।\n\n" +
+        "Cookie global save hobe — <b>sob browser</b> theke site live.\n\n" +
         "<code>/status</code> — cookie check\n" +
         "<code>/clearcookie</code> — remove"
     );
@@ -180,23 +168,20 @@ export async function POST(req: NextRequest) {
   }
 
   if (text === "/status") {
-    const has = await redis.get<string>(`nf:${tgId}`);
-    await send(chatId, has ? "cookie: saved ✅" : "cookie: none ❌ — send /setcookie");
+    const g = await getGlobalCookie();
+    await send(chatId, g ? "global cookie: saved ✅" : "global cookie: none ❌ — /setcookie dao");
     return NextResponse.json({ ok: true });
   }
 
   if (text === "/clearcookie") {
     await redis.del(`nf:${tgId}`);
-    await send(chatId, "cookie cleared.");
+    await redis.del("global:nf");
+    await send(chatId, "global + user cookie cleared.");
     return NextResponse.json({ ok: true });
   }
 
   if (text === "/setcookie") {
-    await send(
-      chatId,
-      "ekhon cookie dump paste koro (text) ba .txt file pathao।\n" +
-        "Format: <code>NetflixId=...; SecureNetflixId=...</code> OR netscape table।"
-    );
+    await send(chatId, "ekhon cookie dump paste koro (text) ba .txt file pathao।\nFormat: <code>NetflixId=...; SecureNetflixId=...</code> OR netscape table।");
     return NextResponse.json({ ok: true });
   }
 
@@ -204,36 +189,22 @@ export async function POST(req: NextRequest) {
     const raw = text.slice("/setcookie".length).trim();
     const parsed = extractCookies(raw);
     if (!parsed) {
-      await send(
-        chatId,
-        "bad format — NetflixId pai ni।\n" +
-          "<code>/setcookie NetflixId=...; SecureNetflixId=...</code> OR netscape table paste koro।"
-      );
+      await send(chatId, "bad format — NetflixId pai ni।\n<code>/setcookie NetflixId=...; SecureNetflixId=...</code> OR netscape table paste koro।");
       return NextResponse.json({ ok: true });
     }
-    const note =
-      parsed.netflixIdCount > 1
-        ? ` — ${parsed.netflixIdCount} NetflixId found, last used`
-        : "";
-    await issueLoginLink(chatId, tgId, parsed.cookie, note);
+    const note = parsed.netflixIdCount > 1 ? ` — ${parsed.netflixIdCount} NetflixId found, last used` : "";
+    await saveAndReply(chatId, tgId, parsed.cookie, note);
     return NextResponse.json({ ok: true });
   }
 
-  // ── auto-detect: /setcookie chara dump paste ─────────────────────
   if (/NetflixId/i.test(text)) {
     const parsed = extractCookies(text);
     if (parsed) {
-      const note =
-        parsed.netflixIdCount > 1
-          ? ` — ${parsed.netflixIdCount} NetflixId found, last used`
-          : "";
-      await issueLoginLink(chatId, tgId, parsed.cookie, note);
+      const note = parsed.netflixIdCount > 1 ? ` — ${parsed.netflixIdCount} NetflixId found, last used` : "";
+      await saveAndReply(chatId, tgId, parsed.cookie, note);
       return NextResponse.json({ ok: true });
     }
-    await send(
-      chatId,
-      "NetflixId dekhechi kintu parse korte parlam na — netscape table (tab-separated) hishebe paste koro ba .txt pathao।"
-    );
+    await send(chatId, "NetflixId dekhechi kintu parse korte parlam na — netscape table (tab-separated) paste koro ba .txt pathao।");
     return NextResponse.json({ ok: true });
   }
 
