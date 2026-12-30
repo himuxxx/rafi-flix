@@ -1,10 +1,6 @@
 // language: TypeScript, file: components/Hero.tsx
 import Link from "next/link";
-
-interface Item {
-  id: string; title: string; year?: number; rating?: number;
-  genres: string[]; poster: string; banner: string; synopsis: string;
-}
+import type { CatalogItem } from "@/lib/nf-catalog";
 
 function imgSrc(p: string): string {
   if (!p) return "";
@@ -12,7 +8,7 @@ function imgSrc(p: string): string {
   return `https://image.tmdb.org/t/p/original${p}`;
 }
 
-export default function Hero({ item }: { item: Item }) {
+export default function Hero({ item }: { item: CatalogItem }) {
   return (
     <section className="relative h-[85vh] w-full">
       <img src={imgSrc(item.banner)} alt={item.title} className="absolute inset-0 w-full h-full object-cover" />
