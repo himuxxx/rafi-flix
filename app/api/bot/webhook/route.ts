@@ -5,9 +5,9 @@ import { randomBytes } from "crypto";
 
 export const runtime = "nodejs";
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
-const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET!;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL!.replace(/\/$/, "");
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "";
+const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
 
 async function send(chatId: number, text: string) {
   await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
