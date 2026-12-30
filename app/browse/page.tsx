@@ -1,7 +1,8 @@
 // language: TypeScript, file: app/browse/page.tsx
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/session";
-import { nfFetch } from "@/lib/nf";
+import { verifySession } from "@/lib/session";
+import { nfFetch, getNfCookie } from "@/lib/nf";
 import catalog from "@/data/catalog.json";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
@@ -10,11 +11,13 @@ import Row from "@/components/Row";
 export const dynamic = "force-dynamic";
 
 export default async function BrowsePage() {
-  const req = new Request("http://x", { headers: await import("next/headers").then(h => h.headers()) });
-  const session = await getSession(req);
+  const token = cookies().get("rafi_session")?.value;
+  const session = token ? await verifySession(token) : null;
   if (!session) redirect("/login");
 
-  // pull profile name from NF (best-effort; falls back if cookie dead)
+  const nfCookie = await getNfCookie(session.tgId);
+  if (!nfCookie) redirect("/login");
+
   let profileName = "Guest";
   try {
     const r = await nfFetch(session.tgId, "/account/membership");
