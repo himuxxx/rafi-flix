@@ -1,12 +1,8 @@
 // language: TypeScript, file: components/Row.tsx
+import type { CatalogItem } from "@/lib/nf-catalog";
 import Card from "./Card";
 
-interface Item {
-  id: string; title: string; year: number; rating: number;
-  genres: string[]; poster: string; banner: string; synopsis: string;
-}
-
-export default function Row({ title, items }: { title: string; items: Item[] }) {
+export default function Row({ title, items }: { title: string; items: CatalogItem[] }) {
   return (
     <section className="px-12">
       <h3 className="text-xl font-bold mb-3">{title}</h3>
